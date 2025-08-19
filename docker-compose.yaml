@@ -1,0 +1,59 @@
+version: '3.3'
+
+services:
+  redis:
+    image: redis:7
+    ports:
+      - '6379:6379'
+    volumes:
+      - redis_data:/data
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    network_mode: host  # Отключает изоляцию сети
+    ports:
+      - '3001:3001'
+    volumes:
+      - ./backend:/backend
+    environment:
+      - PYTHONUNBUFFERED=1
+      - REDIS_HOST=localhost
+      - GO_PROXY_URL=http://go-proxy-service:3002
+    restart: unless-stopped
+    depends_on:
+      - redis
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - '5174:5174'
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules # Изолируем node_modules от хоста
+
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+  go-proxy-service:
+    build:
+      context: ./go-proxy-service
+      dockerfile: Dockerfile
+    ports:
+      - '3002:3002'
+      - '4443:4443' # test        - iemk
+
+    volumes:
+      - ./go-proxy-service:/app
+    command: go run main.go
+    restart: unless-stopped
+    environment:
+      - SSH_CONFIG_PATH=/app/ssh_config.json
+      - PORT=3002
+
+volumes:
+  redis_data:
